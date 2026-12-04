@@ -5,7 +5,7 @@ on:
     tags:
       - '*'
   schedule:
-    - cron: '0 3 * * 1'
+    - cron: '0 3 */10 * *'
   workflow_dispatch:
 
 jobs:
@@ -15,42 +15,59 @@ jobs:
       matrix:
         os: [macos-latest, macos-15-intel]
         major: [7, 8]
+        variant: [audio, video]
         include:
           - major: 7
             suffix: ""
           - major: 8
             suffix: "-8"
+          - variant: audio
+            variant_suffix: ""
+            script: macOS/install_macos_static.sh
+          - variant: video
+            variant_suffix: "-video"
+            script: macOS/static_with_video.sh
     steps:
       - uses: actions/checkout@v4
-      - run: echo "${{ matrix.major }}" | bash macOS/install_macos_static.sh
-      - run: cp /usr/local/ffmpeg-static/bin/ffmpeg ./ffmpeg-${{ matrix.os }}${{ matrix.suffix }}
+      - run: echo "${{ matrix.major }}" | bash ${{ matrix.script }}
+      - run: cp /usr/local/ffmpeg-static/bin/ffmpeg ./ffmpeg-${{ matrix.os }}${{ matrix.variant_suffix }}${{ matrix.suffix }}
       - uses: actions/upload-artifact@v4
         with:
-          name: ffmpeg-${{ matrix.os }}${{ matrix.suffix }}
-          path: ffmpeg-${{ matrix.os }}${{ matrix.suffix }}
+          name: ffmpeg-${{ matrix.os }}${{ matrix.variant_suffix }}${{ matrix.suffix }}
+          path: ffmpeg-${{ matrix.os }}${{ matrix.variant_suffix }}${{ matrix.suffix }}
 
   build-linux:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-        variant: [bare, network]
+        variant: [bare, network, bare-video, network-video]
         major: [7, 8]
         include:
           - variant: bare
             variant_suffix: ""
-            dockerfile: Linux/Dockerfile
+            script: Linux/install_static_bare.sh
+            prefix: /usr/local/ffmpeg-static-bare
           - variant: network
             variant_suffix: "-network"
-            dockerfile: Linux/Dockerfile.network
+            script: Linux/install_static_network.sh
+            prefix: /usr/local/ffmpeg-static-network
+          - variant: bare-video
+            variant_suffix: "-video"
+            script: Linux/with_video/static_bare_with_video.sh
+            prefix: /usr/local/ffmpeg-static-bare
+          - variant: network-video
+            variant_suffix: "-network-video"
+            script: Linux/with_video/static_network_with_video.sh
+            prefix: /usr/local/ffmpeg-static-network
           - major: 7
             major_suffix: ""
           - major: 8
             major_suffix: "-8"
     steps:
       - uses: actions/checkout@v4
-      - run: echo "${{ matrix.major }}" | bash Linux/install_static_${{ matrix.variant }}.sh
-      - run: cp /usr/local/ffmpeg-static-${{ matrix.variant }}/bin/ffmpeg ./ffmpeg-${{ matrix.os }}${{ matrix.variant_suffix }}${{ matrix.major_suffix }}
+      - run: echo "${{ matrix.major }}" | bash ${{ matrix.script }}
+      - run: cp ${{ matrix.prefix }}/bin/ffmpeg ./ffmpeg-${{ matrix.os }}${{ matrix.variant_suffix }}${{ matrix.major_suffix }}
       - uses: actions/upload-artifact@v4
         with:
           name: ffmpeg-${{ matrix.os }}${{ matrix.variant_suffix }}${{ matrix.major_suffix }}
@@ -62,13 +79,17 @@ jobs:
       packages: write
     strategy:
       matrix:
-        variant: [bare, network]
+        variant: [bare, network, bare-video, network-video]
         major: [7, 8]
         include:
           - variant: bare
             dockerfile: Linux/Dockerfile
           - variant: network
             dockerfile: Linux/Dockerfile.network
+          - variant: bare-video
+            dockerfile: Linux/with_video/Dockerfile
+          - variant: network-video
+            dockerfile: Linux/with_video/Dockerfile.network
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
